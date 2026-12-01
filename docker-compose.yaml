@@ -21,7 +21,7 @@ services:
     container_name: frontend
     restart: always
     volumes:
-      - ./backend/app:/app
+      - ./frontend/app:/app
     ports:
       - "8002:8000"
     command: |
