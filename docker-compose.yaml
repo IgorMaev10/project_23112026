@@ -7,6 +7,8 @@ services:
     restart: always
     volumes:
       - ./backend/app:/app
+    networks:
+      - backend_frontend_network
     ports:
       - "8001:8000"
     command: |
@@ -21,10 +23,16 @@ services:
     container_name: frontend
     restart: always
     volumes:
-      - ./backend/app:/app
+      - ./frontend/app:/app
+    networks:
+      - backend_frontend_network
     ports:
       - "8002:8000"
     command: |
       sh -c "
         uv run uvicorn main:app --host=0.0.0.0 --port=8000 --reload
       "
+
+networks:
+  backend_frontend_network:
+    driver: bridge
