@@ -1,50 +1,57 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from sqlalchemy.orm import Session
+from database import get_db
+from models import Product, User
+from security import get_current_user
+from s3_service import upload_file_to_s3
 from apps.products.schemas import ProductCreate, ProductRead
 
 
 router_products = APIRouter()
 
 
-temp_products: list[ProductRead] = [
-    ProductRead(
-        id=1,
-        title="Бездротові навушники",
-        description="Шумопридушення, до 30 годин роботи",
-        price=129.99,
-        category="Гарнітура",
-        in_stock=True,
-    ),
-    ProductRead(
-        id=2,
-        title="Механічна клавіатура",
-        description="Компактна 75%",
-        price=89.50,
-        category="Гарнітура",
-        in_stock=True,
-    ),
-]
-
-
-@router_products.get('/', response_model=list[ProductRead])
-def get_products(category: str | None = None):
+@router_products.get("/", response_model=list[ProductRead])
+def get_products(category: str | None = None, db: Session = Depends(get_db)):
+    query = db.query(Product)
     if category:
-        return [p for p in temp_products if p.category.lower() == category.lower()]
-    return temp_products
+        query = query.filter(Product.category.ilike(category))
+    return query.all()
 
 
-@router_products.get('/{product_id}', response_model=ProductRead)
-def get_product_by_id(product_id: int):
-    for product in temp_products:
-        if product.id == product_id:
-            return product
-    raise HTTPException(status_code=404, detail="Товар не знайден")
+@router_products.get("/{product_id}", response_model=ProductRead)
+def get_product_by_id(product_id: int, db: Session = Depends(get_db)):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Товар не знайдений")
+    return product
 
 
-@router_products.post('/create', response_model=ProductRead, status_code=201)
-def create_product(product_data: ProductCreate):
-    new_product = ProductRead(
-        id=len(temp_products) + 1,
-        **product_data.model_dump(),
-    )
-    temp_products.append(new_product)
+@router_products.post("/create", response_model=ProductRead, status_code=status.HTTP_201_CREATED)
+def create_product(
+    product_data: ProductCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    new_product = Product(**product_data.model_dump())
+    db.add(new_product)
+    db.commit()
+    db.refresh(new_product)
     return new_product
+
+
+@router_products.post("/{product_id}/image", response_model=ProductRead)
+async def upload_product_image(
+    product_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Товар не знайдений")
+
+    image_url = await upload_file_to_s3(file)
+    product.image_url = image_url
+    db.commit()
+    db.refresh(product)
+    return product

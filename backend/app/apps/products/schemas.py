@@ -11,3 +11,8 @@ class ProductCreate(BaseModel):
 
 class ProductRead(ProductCreate):
     id: int
+    image_url: str | None = None
+
+    class Config:
+        from_attributes = True
+
