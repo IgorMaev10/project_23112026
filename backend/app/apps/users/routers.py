@@ -15,7 +15,7 @@ router_users = APIRouter()
 def create_user(user_data: UserCreate, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == user_data.email).first()
     if existing:
-        raise HTTPException(status_code=400, detail="Користувач вже існує")
+        raise HTTPException(status_code=409, detail="Користувач вже існує")
 
     new_user = User(
         email=user_data.email,
